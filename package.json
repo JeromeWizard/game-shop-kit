@@ -1,0 +1,46 @@
+{
+  "name": "game-shop-kit",
+  "version": "0.1.0",
+  "description": "Shops for web games: cart, quantities, totals and checkout as plain TypeScript classes and events. No UI framework, no 3D engine, no network calls.",
+  "license": "MIT",
+  "author": "Jerome Neupert",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "game",
+    "shop",
+    "cart",
+    "checkout",
+    "npc",
+    "gamedev"
+  ],
+  "scripts": {
+    "dev": "vite example",
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "three": "^0.188.0",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
