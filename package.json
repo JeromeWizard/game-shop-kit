@@ -42,5 +42,13 @@
     "typescript": "^6.0.3",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JeromeWizard/game-shop-kit.git"
+  },
+  "homepage": "https://github.com/JeromeWizard/game-shop-kit#readme",
+  "bugs": {
+    "url": "https://github.com/JeromeWizard/game-shop-kit/issues"
   }
 }

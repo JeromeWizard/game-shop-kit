@@ -171,7 +171,10 @@ If the player changes the cart after a lost answer, the next payment is a new pu
 ## Example
 
 ```bash
-git clone <this repository> && npm install && npm run dev
+git clone https://github.com/JeromeWizard/game-shop-kit.git
+cd game-shop-kit
+npm install
+npm run dev
 ```
 
 A small Three.js shop with four items and a cashier. The hat costs more than you have, and "Lose the next payment answer" shows a retry that charges once. `example/memory-server.ts` is a complete in-memory transaction, useful for a solo game too.
