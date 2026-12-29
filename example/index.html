@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>game-shop-kit example</title>
+    <style>
+      body { margin: 0; overflow: hidden; background: #111827; color: #eef2f8; font: 14px system-ui, sans-serif; }
+      canvas { display: block; }
+      button { font: inherit; color: inherit; background: #22304a; border: 1px solid #4d5b76; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      .box { position: absolute; background: #0a0e17e0; border: 1px solid #ffffff2e; padding: 12px; }
+      #status { left: 12px; top: 12px; width: 270px; line-height: 1.5; }
+      #status ul { margin: 0; padding-left: 18px; }
+      #card { right: 12px; bottom: 12px; width: 260px; }
+      #card b { font-size: 18px; }
+      #cart { right: 12px; top: 12px; width: 360px; }
+      #cart .line { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+      #cart .line span:first-child { flex: 1; }
+      #pay { width: 100%; margin-top: 8px; background: #ffcc33; color: #1a1300; font-weight: 700; }
+      #message { left: 50%; bottom: 24px; transform: translateX(-50%); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <section class="box" id="status">
+      <div>Money: <b id="money"></b></div>
+      <div>Charged so far: <b id="debits"></b></div>
+      <div>Inventory:</div>
+      <ul id="inventory"></ul>
+      <label><input type="checkbox" id="lose" /> Lose the next payment answer</label>
+      <p>Move: WASD or arrows. Click an item to pick it. U: cart. E at the cashier: put the items on the counter.</p>
+    </section>
+    <aside class="box" id="card" hidden></aside>
+    <section class="box" id="cart" aria-label="Cart" hidden>
+      <div id="lines"></div>
+      <button id="pay"></button>
+    </section>
+    <p class="box" id="message" role="status" hidden></p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
