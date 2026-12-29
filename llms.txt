@@ -1,0 +1,345 @@
+# game-shop-kit: guide for coding agents
+
+> Shops for web games: items picked from a shelf, a cart with quantities and totals, a payment at a counter. Plain
+> TypeScript classes and events. This guide is enough to install it, connect it to a game and charge the player safely.
+> README.md, beside this file, says the same for people; `dist/*.d.ts` has the exact types.
+
+## Know this first
+
+- The library has **no screen, no 3D code and no network call**. You write the cart screen, the animations and the
+  request to the server, with what the project already uses. Do not look for a component to import: there is none.
+- There are two imports. `game-shop-kit` runs in the browser. `game-shop-kit/server` runs on a Node server and decides
+  what is really charged. Never import the server part in browser code.
+- The browser is never trusted. An order holds item ids, quantities and a key, never a price. The server reads prices
+  from its own catalogue.
+- Money, inventory and stock belong to the game. The library calls your functions; it stores nothing.
+- The package is ES modules only and has no dependency.
+
+## Before you write code
+
+Find these in the project, and ask the user when you cannot:
+
+1. Where item ids, names and prices are defined. Reuse those ids.
+2. Where the money and the inventory are stored, and how a transaction is made there.
+3. How the player aims at an object, and how they talk to an NPC or enter a zone.
+4. What the interface is made with (React, Vue, plain HTML), to write the cart screen the same way.
+5. Whether the game has a server. A solo game has none: see "Solo game".
+
+## Install
+
+```bash
+npm install game-shop-kit
+```
+
+With TypeScript, use `"moduleResolution": "bundler"` or `"nodenext"` in `tsconfig.json`.
+
+## Browser: create the shop
+
+```ts
+// shop.ts
+import { Shop, type Order } from 'game-shop-kit'
+import type { Receipt } from 'game-shop-kit/server'
+
+export const bakery = new Shop({
+  id: 'bakery',
+  name: 'Bakery',
+  items: [
+    { id: 'bread', name: 'Bread', price: 4, model: '/models/bread.glb' },
+    { id: 'apron', name: 'Apron', price: 60, max: 1, model: '/models/apron.glb' },
+  ],
+  pay: async (order: Order): Promise<Receipt> => {
+    const response = await fetch('/shop/pay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(order),
+    })
+    if (!response.ok) throw new Error((await response.json()).message)
+    return response.json()
+  },
+})
+```
+
+- `id`: a non-empty string or an integer, unique in the shop. `1` and `'1'` are two different items.
+- `price`: an integer, 0 or more. For cents, count in cents.
+- `max`: most units in one cart, 20 by default. Use 1 for an item sold one at a time.
+- Any other field (`model` here) is yours. Events and cart lines give it back with its type.
+- A wrong catalogue throws in the constructor.
+- `pay` must **throw** when the payment is refused. A value it returns, even `{ ok: false }`, means "paid".
+- Create a shop once, outside components. A shop created on each render loses its cart.
+
+## Browser: connect it to the game
+
+```ts
+bakery.pick('bread')
+bakery.placeOnCounter()
+const result = await bakery.pay()
+```
+
+| Moment in the game | Call |
+|---|---|
+| The player clicks an item on a shelf | `shop.pick(id)` |
+| The player puts the items on the counter (optional step) | `shop.placeOnCounter()` |
+| `+`, `-` or a number in the cart screen | `shop.setQuantity(id, n)` |
+| The bin button in the cart screen | `shop.remove(id)` |
+| "Pay", near the cashier | `await shop.pay()` |
+
+- `pick` returns `{ ok: true, quantity }` or `{ ok: false, reason: 'line-full' | 'cart-full' }`. It throws for an id the
+  shop does not sell.
+- `pay` returns `{ ok: true, receipt }` or `{ ok: false, reason: 'empty' | 'busy' | 'failed' }`, with `error` for
+  `failed`. A refused payment does not throw: read the result, or listen to `payment-failed`.
+- `setQuantity` changes a line that exists. It does not add one: use `pick`. Under 1, the line goes away.
+- The library does not know where the player is. Your game decides when each call is allowed.
+
+Read `shop.lines`, `shop.count`, `shop.total`, `shop.paying`, `shop.quantityOf(id)` and `shop.item(id)`. A line is
+`{ shopId, shopName, item, quantity, placed }`; `placed` is how many of its units are on the counter.
+
+## Events: draw the animations
+
+```ts
+const stop = bakery.on('item-picked', ({ item, quantity }) => console.log(item.model, quantity))
+stop()
+```
+
+| Event | Data | Sent when |
+|---|---|---|
+| `item-picked` | `item`, `quantity` now in the cart | `pick` added one |
+| `item-placed` | `item`, `quantity` just placed | `placeOnCounter`, once per item |
+| `paid` | `order`, `receipt` | the payment worked; the paid items have left the cart |
+| `payment-failed` | `order`, `error` | `pay` threw; the cart is kept |
+| `change` | none | the cart or `paying` changed |
+
+- `on` returns the function that stops the listener. Call it when the scene or the component goes away.
+- `setQuantity` and `remove` send only `change`: there is no event for an item taken out of the cart.
+- An error thrown by a listener reaches the code that made the call. Keep listeners short.
+
+## Cart screen
+
+`shop.cart.lines` is a new array after each change and the same array between changes. Do not use `shop.lines` as a
+React snapshot: it builds a new array at each read and makes an endless render loop.
+
+React:
+
+```tsx
+// CartPanel.tsx
+import { useSyncExternalStore } from 'react'
+import { bakery } from './shop'
+
+export function CartPanel() {
+  const lines = useSyncExternalStore(bakery.cart.onChange, () => bakery.cart.lines)
+  const paying = useSyncExternalStore(bakery.cart.onChange, () => bakery.paying)
+
+  return (
+    <section>
+      {lines.map(({ item, quantity }) => (
+        <div key={item.id}>
+          {item.name}
+          <button onClick={() => bakery.setQuantity(item.id, quantity - 1)}>-</button>
+          {quantity}
+          <button onClick={() => bakery.setQuantity(item.id, quantity + 1)}>+</button>
+          {item.price * quantity}
+        </div>
+      ))}
+      <button disabled={paying || lines.length === 0} onClick={() => bakery.pay()}>
+        Pay {bakery.total}
+      </button>
+    </section>
+  )
+}
+```
+
+Vue:
+
+```vue
+<!-- CartPanel.vue -->
+<script setup lang="ts">
+import { onUnmounted, shallowRef } from 'vue'
+import { bakery } from './shop'
+
+const lines = shallowRef(bakery.cart.lines)
+const paying = shallowRef(bakery.paying)
+const stop = bakery.on('change', () => {
+  lines.value = bakery.cart.lines
+  paying.value = bakery.paying
+})
+onUnmounted(stop)
+</script>
+
+<template>
+  <section>
+    <div v-for="{ item, quantity } in lines" :key="item.id">
+      {{ item.name }}
+      <button @click="bakery.setQuantity(item.id, quantity - 1)">-</button>
+      {{ quantity }}
+      <button @click="bakery.setQuantity(item.id, quantity + 1)">+</button>
+      {{ item.price * quantity }}
+    </div>
+    <button :disabled="paying || lines.length === 0" @click="bakery.pay()">Pay</button>
+  </section>
+</template>
+```
+
+Plain HTML: redraw from `shop.lines` inside `shop.on('change', ...)`, and draw once at the start.
+
+## Several shops
+
+By default each shop has its own cart. For one cart grouped by shop, give the same `Cart` to all of them:
+
+```ts
+import { Cart, Shop } from 'game-shop-kit'
+
+const pay = async () => 'paid'
+const cart = new Cart()
+const market = new Shop({ id: 'market', name: 'Market', items: [{ id: 'apple', name: 'Apple', price: 2 }], pay, cart })
+const smithy = new Shop({ id: 'smithy', name: 'Smithy', items: [{ id: 'nail', name: 'Nail', price: 1 }], pay, cart })
+```
+
+`cart.shops` gives the lines and the total of each shop, `cart.total` the sum. `market.pay()` pays only the lines of the
+market. Shop ids must be different. In a list of lines from several shops, use `shopId` and `item.id` together as the key.
+
+## Server: the payment
+
+Complete example with PostgreSQL and `pg`. Adapt the queries to the tables the game already has.
+
+```sql
+CREATE TABLE players (id integer PRIMARY KEY, money integer NOT NULL CHECK (money >= 0));
+CREATE TABLE inventory (
+  player_id integer REFERENCES players, item_id text, quantity integer NOT NULL,
+  PRIMARY KEY (player_id, item_id)
+);
+CREATE TABLE shop_stock (shop_id text, item_id text, quantity integer NOT NULL CHECK (quantity >= 0), PRIMARY KEY (shop_id, item_id));
+CREATE TABLE shop_receipts (
+  player_id integer REFERENCES players, checkout_key uuid, receipt jsonb NOT NULL,
+  PRIMARY KEY (player_id, checkout_key)
+);
+```
+
+```ts
+// checkout.ts
+import { createCheckout, type ServerItem } from 'game-shop-kit/server'
+import { pool } from './db'
+
+const catalogue = new Map<string, ServerItem[]>([
+  ['bakery', [{ id: 'bread', price: 4 }, { id: 'apron', price: 60, unique: true }]],
+])
+
+export const checkout = createCheckout<number>({
+  items: (shopId) => catalogue.get(shopId),
+  transaction: async ({ player, shopId }, run) => {
+    const client = await pool.connect()
+    const rows = async (sql: string, values: unknown[]) => (await client.query(sql, values)).rows
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT id FROM players WHERE id = $1 FOR UPDATE', [player])
+      const receipt = await run({
+        findReceipt: async (key) =>
+          (await rows('SELECT receipt FROM shop_receipts WHERE player_id = $1 AND checkout_key = $2', [player, key]))[0]?.receipt,
+        saveReceipt: async (saved) => {
+          await rows('INSERT INTO shop_receipts VALUES ($1, $2, $3)', [player, saved.checkoutKey, JSON.stringify(saved)])
+        },
+        debit: async (amount) =>
+          (await rows('UPDATE players SET money = money - $2 WHERE id = $1 AND money >= $2 RETURNING id', [player, amount])).length === 1,
+        grant: async (itemId, quantity) => {
+          await rows(
+            `INSERT INTO inventory VALUES ($1, $2, $3)
+             ON CONFLICT (player_id, item_id) DO UPDATE SET quantity = inventory.quantity + EXCLUDED.quantity`,
+            [player, itemId, quantity],
+          )
+        },
+        owns: async (itemId) =>
+          (await rows('SELECT 1 FROM inventory WHERE player_id = $1 AND item_id = $2', [player, itemId])).length > 0,
+        takeStock: async (itemId, quantity) =>
+          (await rows(
+            'UPDATE shop_stock SET quantity = quantity - $3 WHERE shop_id = $1 AND item_id = $2 AND quantity >= $3 RETURNING item_id',
+            [shopId, itemId, quantity],
+          )).length === 1,
+      })
+      await client.query('COMMIT')
+      return receipt
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  },
+})
+```
+
+The route, with Express 5 as an example:
+
+```ts
+// route.ts
+import express from 'express'
+import { CheckoutError } from 'game-shop-kit/server'
+import { checkout } from './checkout'
+import { playerIdFromSession } from './session'
+
+export const app = express()
+
+app.post('/shop/pay', express.json(), async (request, response) => {
+  try {
+    response.json(await checkout(playerIdFromSession(request), request.body))
+  } catch (error) {
+    if (!(error instanceof CheckoutError)) throw error
+    response.status(422).json({ code: error.code, message: error.message })
+  }
+})
+```
+
+Rules:
+
+1. Everything `run` does is in **one transaction**, undone when `run` throws. A refusal can come after `takeStock`.
+2. Lock the player first, so two payments of one player run one after the other.
+3. Keep the unique constraint on (player, checkout key). It is what makes a retry charge once.
+4. `debit` and `takeStock` return `false`, and change nothing, when there is too little. Test and update in one query.
+5. Leave `takeStock` out when stock is unlimited. With it, as above, an item with no stock row is out of stock.
+6. `unique: true` on a server item needs `owns`, and limits the order to 1. Set `max: 1` on the same item in the browser.
+7. The player id comes from the session, never from the request body.
+8. If a player must stand at the cashier, check it on the server before `checkout`.
+9. When the server catalogue sets a `max`, set the same one in the browser.
+
+`CheckoutError.code`: `bad-order`, `unknown-shop`, `unknown-item`, `invalid-quantity`, `already-owned`, `out-of-stock`,
+`not-enough-money`. `error.itemId` names the item, when there is one. Messages are in English: translate from `code`.
+
+A server in another language (PHP, Python, Go...) follows the same steps: check the order, open a transaction, lock the
+player, return the saved receipt if the key is known, price from the catalogue, take stock, debit, grant, save the
+receipt. The order is `{ shopId, checkoutKey, lines: [{ id, quantity }] }`; `checkoutKey` is a UUID.
+
+## Retries
+
+When `pay` throws, the cart is kept, and the next `shop.pay()` with the same lines sends the same `checkoutKey`: the
+server returns the first receipt and charges nothing. So on a network error, let the player press "Pay" again. Do not
+create a key yourself, do not empty the cart, and do not retry in a loop. After the cart changed or the page was
+reloaded, the next payment has a new key and is a new purchase.
+
+## Solo game
+
+Without a server, `pay` changes the save itself. The player can then cheat, which only matters to them.
+
+```ts
+import { Shop } from 'game-shop-kit'
+
+const save = { money: 100, items: new Map<string | number, number>() }
+const prices = new Map([['bread', 4]])
+
+const shop = new Shop({
+  id: 'bakery',
+  name: 'Bakery',
+  items: [{ id: 'bread', name: 'Bread', price: 4 }],
+  pay: ({ lines }) => {
+    const total = lines.reduce((sum, { id, quantity }) => sum + prices.get(String(id))! * quantity, 0)
+    if (save.money < total) throw new Error('Not enough money')
+    save.money -= total
+    for (const { id, quantity } of lines) save.items.set(id, (save.items.get(id) ?? 0) + quantity)
+    return { total }
+  },
+})
+```
+
+## Check your work
+
+1. Pick an item twice: the cart shows 2 and the right total.
+2. Pay: the money goes down once, the items are in the inventory, the cart is empty.
+3. Pay with too little money: nothing is charged, the cart is kept, the player sees why.
+4. Make the first answer fail after the server charged, then pay again: one debit in the database.
+5. Send an order by hand with an extra `price` field: the server ignores it and charges its own price.

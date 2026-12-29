@@ -1,6 +1,6 @@
 {
   "name": "game-shop-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shops for web games: cart, quantities, totals and checkout as plain TypeScript classes and events. No UI framework, no 3D engine, no network calls.",
   "license": "MIT",
   "author": "Jerome Neupert",
@@ -17,7 +17,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "llms.txt"
   ],
   "sideEffects": false,
   "keywords": [

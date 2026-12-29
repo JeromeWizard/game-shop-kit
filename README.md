@@ -19,6 +19,16 @@ npm install game-shop-kit
 | `game-shop-kit` | `Shop`, `Cart`, and the pure cart functions (`addToCart`, `setQuantity`, `cartByShop`...) |
 | `game-shop-kit/server` | `createCheckout`, `parseOrder`, `CheckoutError` |
 
+### With a coding agent
+
+`llms.txt` ships in the package: setup, cart screen, server payment and the mistakes to avoid, written for agents such as Claude Code.
+Paste this in your project:
+
+```text
+Install game-shop-kit, read node_modules/game-shop-kit/llms.txt, then add a shop to this game with its cart screen and
+its payment on the server.
+```
+
 ## Quick start
 
 ```ts
@@ -32,7 +42,11 @@ const shop = new Shop({
     { id: 'apron', name: 'Apron', price: 60, max: 1 },
   ],
   pay: async (order) => {
-    const response = await fetch('/shop/pay', { method: 'POST', body: JSON.stringify(order) })
+    const response = await fetch('/shop/pay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(order),
+    })
     if (!response.ok) throw new Error(await response.text())
     return response.json()
   },
